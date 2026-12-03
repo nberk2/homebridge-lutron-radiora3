@@ -1,7 +1,7 @@
 /* tslint:disable:max-classes-per-file */
 
-import debug = require('debug');
-import util = require('util');
+import debug from 'debug';
+import * as util from 'util';
 
 const logDebug = debug('leap:message:bodytype');
 

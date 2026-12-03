@@ -373,7 +373,8 @@
         toFailed(reason, onResetClick, onRetryClick) {
             console.log('toFailed', this.processorID, reason);
             this.elem.innerHTML = processorStates.FAILED(this.systype, this.processorID, this.ipAddress);
-            homebridge.toast.error('Connection failed: ' + reason);
+            // Defensive: `reason` can echo network error text, and the toast's HTML handling isn't guaranteed.
+            homebridge.toast.error('Connection failed: ' + escapeHtml(reason));
 
             // clear the timeout set in CONNECTING state now that it's failed
             if (this.connTimeout !== undefined) {
@@ -410,7 +411,20 @@
         }
     }
 
-    const processorStates = Object.freeze({
+    // Discovery values come from unauthenticated mDNS packets on the LAN, so
+    // escape them before they reach innerHTML; otherwise a spoofed TXT record
+    // could run script in this page, which can read the stored private key.
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"'`]/g, (c) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;',
+        })[c]);
+    }
+
+    // Every template receives escaped values; see escapeHtml above.
+    const escapedState = (template) => (systype, processorID, ipAddress) =>
+        template(escapeHtml(systype), escapeHtml(processorID), escapeHtml(ipAddress));
+
+    const processorStates = Object.freeze(Object.fromEntries(Object.entries({
         INITIAL: (systype, processorID, ipAddress) =>
             `<div class="card-body">
         <h4 class="card-title">${systype} ${processorID}</h4>
@@ -470,5 +484,5 @@
         </div>
         -->
     </div>`,
-    });
+    }).map(([state, template]) => [state, escapedState(template)])));
 </script>

@@ -5,6 +5,7 @@ import { EventEmitter } from 'events';
 import TypedEmitter from 'typed-emitter';
 
 import { assocCert, assocKey, assocCACert } from './Association';
+import { lutronRootCACert } from './LutronRootCA';
 
 const logDebug = debug('leap:pairing');
 
@@ -26,16 +27,22 @@ export class PairingClient extends (EventEmitter as new () => TypedEmitter<Pairi
         logDebug('new PairingClient being constructed');
         this.connected = null;
         this.buffer = '';
+        // The pairing port presents a certificate chained to lutron-root on RA3
+        // (and to the Caseta association CA on older bridges); trust both.
         const context = createSecureContext({
-            ca: assocCACert,
+            ca: [assocCACert, lutronRootCACert],
             key: assocKey,
             cert: assocCert,
+            minVersion: 'TLSv1.2',
         });
 
         this.tlsOptions = {
             secureContext: context,
-            secureProtocol: 'TLSv1_2_method',
-            rejectUnauthorized: false,
+            // Verify the chain so a spoofed processor cannot capture the CSR
+            // exchange and hand back its own certificate during pairing.
+            rejectUnauthorized: true,
+            // Reached by IP; skip only the hostname check (see LeapClient).
+            checkServerIdentity: () => undefined,
         };
     }
 
@@ -61,7 +68,8 @@ export class PairingClient extends (EventEmitter as new () => TypedEmitter<Pairi
                     reject(e);
                 });
 
-                this.socket.once('close', () => (sock: TLSSocket) => {
+                // Upstream wrapped this body in an extra arrow function, so it never ran.
+                this.socket.once('close', () => {
                     logDebug('client socket has closed.');
                     this.connected = null;
                     delete this.socket;
@@ -117,6 +125,7 @@ export class PairingClient extends (EventEmitter as new () => TypedEmitter<Pairi
     }
 }
 
+/* eslint-disable max-len -- verbatim protocol captures below */
 /*
 
 Reference messages
