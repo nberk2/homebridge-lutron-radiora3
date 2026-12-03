@@ -26,7 +26,8 @@ class PluginUiServer extends HomebridgePluginUiServer {
     }
 
     async doConnect({ secrets, processorID, ipAddress }) {
-        console.log('Got request to connect', processorID, 'at', ipAddress, ' with secrets', JSON.stringify(secrets));
+        // Never log `secrets`: it holds the client private key for an Admin-role certificate.
+        console.log('Got request to connect', processorID, 'at', ipAddress);
         try {
             const client = new LeapClient(ipAddress, 8081 /*TODO magic number*/, secrets.ca, secrets.key, secrets.cert);
             await client.connect();
@@ -88,11 +89,13 @@ class PluginUiServer extends HomebridgePluginUiServer {
 
         // Generate a new RSA keypair
         const keys = await new Promise((resolve, reject) => {
+            // forge reports success with err === null; the original
+            // `err !== undefined` check only worked by accident.
             forge.pki.rsa.generateKeyPair({ bits: 2048 }, (err, keyPair) => {
-                if (err !== undefined) {
-                    resolve(keyPair);
-                } else {
+                if (err) {
                     reject(err);
+                } else {
+                    resolve(keyPair);
                 }
             });
         });
@@ -116,7 +119,7 @@ class PluginUiServer extends HomebridgePluginUiServer {
             certResult = await new Promise((resolve, reject) => {
                 const t = setTimeout(() => reject(new Error('CSR response timed out')), 5000);
                 client.once('message', (response) => {
-                    console.log('got cert request result', JSON.stringify(response));
+                    console.log('got cert request result', response && response.Header ? response.Header.StatusCode : response);
                     resolve(response);
                 });
 

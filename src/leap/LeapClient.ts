@@ -14,9 +14,11 @@ import {
     ExceptionDetail,
 } from './MessageBodyTypes';
 import { ResponseParser } from './ResponseParser';
+import { lutronRootCACert } from './LutronRootCA';
 
 import TypedEmitter from 'typed-emitter';
-import { v4 as uuidv4 } from 'uuid';
+// Node's built-in UUID generator replaces the uuid package (one fewer dependency to keep patched).
+import { randomUUID as uuidv4 } from 'crypto';
 
 const logDebug = debug('leap:protocol:client');
 
@@ -65,16 +67,25 @@ export class LeapClient extends (EventEmitter as new () => TypedEmitter<LeapClie
         super();
         logDebug('new LeapClient being constructed');
         this.connected = null;
+        // Trust the CA saved at pairing time plus Lutron's root CA: RA3
+        // processors serve a certificate chained to lutron-root, while older
+        // configs only stored the CSR-signing root.
         const context = createSecureContext({
-            ca,
+            ca: [ca, lutronRootCACert],
             key,
             cert,
+            minVersion: 'TLSv1.2',
         });
 
         this.tlsOptions = {
             secureContext: context,
-            secureProtocol: 'TLSv1_2_method',
-            rejectUnauthorized: false,
+            // Verify the certificate chain so a device spoofing the processor
+            // on the LAN cannot inject events or read traffic.
+            rejectUnauthorized: true,
+            // Processors are reached by IP and their certificate names don't
+            // match it, so skip the hostname check only; the chain is still
+            // verified. This matches pylutron-caseta (Home Assistant).
+            checkServerIdentity: () => undefined,
         };
 
         this.responseParser = new ResponseParser();
@@ -172,7 +183,7 @@ export class LeapClient extends (EventEmitter as new () => TypedEmitter<LeapClie
 
                 this.socket.once('secureConnect', () => {
                     logDebug('securely connected');
-                    this._onConnect(resolve, reject);
+                    this._onConnect(resolve);
                 });
 
                 this.socket.once('error', (e) => {
@@ -240,7 +251,7 @@ export class LeapClient extends (EventEmitter as new () => TypedEmitter<LeapClie
         this.taggedSubscriptions.clear();
     }
 
-    private _onConnect(next: () => void, _reject: (reason: any) => void): void {
+    private _onConnect(next: () => void): void {
         logDebug('_onConnect called');
 
         const socketErr = (err: Error) => {
@@ -253,7 +264,7 @@ export class LeapClient extends (EventEmitter as new () => TypedEmitter<LeapClie
             this.socket?.destroy(); // Prevent writes
         };
 
-        const socketClose = (sock: TLSSocket): void => {
+        const socketClose = (): void => {
             logDebug('client socket has closed.');
 
             this.connected = null;

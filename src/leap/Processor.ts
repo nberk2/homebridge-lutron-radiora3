@@ -1,9 +1,9 @@
 import debug from 'debug';
-import * as retry from 'async-retry';
+import retry from 'async-retry';
 import { EventEmitter } from 'events';
 
 import { LeapClient } from './LeapClient';
-import { Response, ResponseWithTag } from './Messages';
+import { Response } from './Messages';
 import {
     BodyType,
     ProjectDefinition,
@@ -12,17 +12,13 @@ import {
     AreaDefinition,
     ControlStationDefinition,
     DeviceDefinition,
-    ExceptionDetail,
     Href,
     MultipleAreaDefinition,
     MultipleButtonGroupExpandedDefinition,
     MultipleControlStationDefinition,
     MultipleDeviceDefinition,
     OneProjectDefinition,
-    OneButtonGroupDefinition,
     OneDeviceDefinition,
-    OneZoneStatus,
-    MultipleOccupancyGroupStatus,
 } from './MessageBodyTypes';
 
 import TypedEmitter from 'typed-emitter';
@@ -69,7 +65,7 @@ export class Processor extends (EventEmitter as new () => TypedEmitter<Processor
                 await this.client.connect();
                 logDebug('Connected');
             },
-            { retries: CONNECT_MAX_RETRY, factor: 1 }
+            { retries: CONNECT_MAX_RETRY, factor: 1 },
         );
         // Send disconnect signal for re-subscribing
         this.emit('disconnected');
@@ -196,7 +192,7 @@ export class Processor extends (EventEmitter as new () => TypedEmitter<Processor
         logDebug('processing command:', device.href, command);
         const href = device.LocalZones[0].href + '/commandprocessor';
         this.client.request('CreateRequest', href, {
-            Command: command
+            Command: command,
         });
     }
 

@@ -152,7 +152,8 @@ export class LutronRadioRA3Platform
 
         if (this.secrets.has(processorID)) {
             const these = this.secrets.get(processorID)!;
-            this.log.debug('processor', processorInfo.processorID, 'has secrets', JSON.stringify(these));
+            // Never log `these`: it holds the client private key for an Admin-role certificate.
+            this.log.debug('processor', processorInfo.processorID, 'has credentials configured');
 
             const client = new LeapClient(processorInfo.ipAddress, LEAP_PORT, these.ca, these.key, these.cert);
 

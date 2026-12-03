@@ -1,6 +1,9 @@
 # Ignore source code
 src
 
+# Tests run from the repo only
+test
+
 # ------------- Defaults ------------- #
 
 # gitHub actions

@@ -1,13 +1,9 @@
 import debug from 'debug';
-import * as util from 'util';
 import { EventEmitter } from 'events';
 
-import ipaddress = require('ip-address');
-import dnspacket = require('dns-packet');
+import { isIPv4 } from 'net';
 import { Protocol, MDNSServiceDiscovery, MDNSService } from 'tinkerhub-mdns';
 import TypedEmitter from 'typed-emitter';
-
-import { Processor, LEAP_PORT } from './Processor';
 
 const logDebug = debug('leap:protocol:discovery');
 
@@ -88,27 +84,36 @@ export class ProcessorFinder extends (EventEmitter as new () => TypedEmitter<Pro
             logDebug('checking', hostandport);
 
             // prefer the ipv6 address, but only if it's reachable
+            // Node's net module replaces the ip-address package, which had
+            // open advisories. Behavior is unchanged: only full-form IPv6
+            // addresses are considered, and any valid IPv4 address is accepted.
             const ip = hostandport.host;
-            try {
-                if (ipv6Regex.test(ip)) {
-                    const addr = new ipaddress.Address6(ip);
-                    if (!addr.isLinkLocal() && !addr.isLoopback()) {
-                        return ip;
-                    }
-                } else {
-                    const _ = new ipaddress.Address4(ip);
+            if (ipv6Regex.test(ip)) {
+                if (!this.isLinkLocalOrLoopbackV6(ip)) {
                     return ip;
                 }
-            } catch (e) {
-                logDebug('could not parse HostAndPort', hostandport, ':', e);
+            } else if (isIPv4(ip)) {
+                return ip;
+            } else {
+                logDebug('could not parse HostAndPort', hostandport);
             }
         }
 
         return undefined;
     }
 
+    // `ip` is already known to be a full-form (8-group) IPv6 address.
+    private isLinkLocalOrLoopbackV6(ip: string): boolean {
+        const groups = ip.split(':').map((g) => parseInt(g, 16));
+        // fe80::/10 - the top 10 bits of the first group are 1111111010.
+        const linkLocal = (groups[0] & 0xffc0) === 0xfe80;
+        // ::1
+        const loopback = groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1;
+        return linkLocal || loopback;
+    }
+
     private async getProcessorID(mdnsID: string): Promise<string> {
-        // @ts-ignore: reaching into the serviceData private member lets us
+        // @ts-expect-error: reaching into the serviceData private member lets us
         // avoid having to repeat a query for the SRV record. there's no
         // "official" way to get to it, but we can rely on it implicitly
         // existing.
